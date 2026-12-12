@@ -1,88 +1,34 @@
-import { createBrowserRouter } from "react-router-dom";
-
-
+﻿import { createBrowserRouter, Navigate } from "react-router-dom";
 import Login from "@/components/auth/Login";
-import Signup from "@/components/auth/Signup";
-
-import { PrivateRoutes } from "./PrivateRoutes";
 import Dashboard from "@/components/pages/Dashboard";
-import TransactionPage from "@/components/pages/TransactionPage";
-import CashbooksPage from "@/components/pages/CashbooksPage";
-import BusinessesPage from "@/components/pages/BusinessesPage";
-import {
-  BusinessMembersPage,
-  CategoriesPage,
-  ContactsPage,
-  ReportsPage,
-  SettingsPage,
-} from "@/components/pages/ManagementPages";
+import PlaceholderPage from "@/components/pages/PlaceholderPage";
+import { PrivateRoutes } from "./PrivateRoutes";
 import ErrorPage from "./ErrorPage";
 import Layout from "@/pages/Layout";
 
-
 const router = createBrowserRouter([
-  // ==========================================
-  // PUBLIC ROUTES
-  // ==========================================
   {
     path: "/",
     element: <Layout />,
     errorElement: <ErrorPage />,
     children: [
-      {
-        index: true,
-        element: <Login />,
-      },
-      {
-        path: "signup",
-        element: <Signup />,
-      },
+      { index: true, element: <Login /> },
     ],
   },
-
-  // ==========================================
-  // PRIVATE ROUTES
-  // ==========================================
   {
     element: <PrivateRoutes />,
     errorElement: <ErrorPage />,
     children: [
-      {
-        path: "dashboard",
-        element: <Dashboard />,
-      },
-      {
-        path: "transactions",
-        element: <TransactionPage />,
-      },
-      {
-        path: "cashbooks",
-        element: <CashbooksPage />,
-      },
-      {
-        path: "businesses",
-        element: <BusinessesPage />,
-      },
-      {
-        path: "categories",
-        element: <CategoriesPage />,
-      },
-      {
-        path: "contacts",
-        element: <ContactsPage />,
-      },
-      {
-        path: "business-members",
-        element: <BusinessMembersPage />,
-      },
-      {
-        path: "reports",
-        element: <ReportsPage />,
-      },
-      {
-        path: "settings",
-        element: <SettingsPage />,
-      },
+      { path: "dashboard", element: <Dashboard /> },
+      { path: "organization", element: <PlaceholderPage /> },
+      { path: "members", element: <PlaceholderPage /> },
+      { path: "sacraments", element: <PlaceholderPage /> },
+      { path: "finance", element: <PlaceholderPage /> },
+      { path: "pastoral", element: <PlaceholderPage /> },
+      { path: "events", element: <PlaceholderPage /> },
+      { path: "reports", element: <PlaceholderPage /> },
+      { path: "settings", element: <PlaceholderPage /> },
+      { path: "*", element: <Navigate to="/dashboard" replace /> },
     ],
   },
 ]);

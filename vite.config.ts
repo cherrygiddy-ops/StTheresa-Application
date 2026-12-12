@@ -6,11 +6,9 @@ import { componentTagger } from "lovable-tagger";
 export default defineConfig(({ mode }) => ({
   server: {
     proxy: {
-      // Forward all API requests to backend
       "/api": {
-        target: "http://localhost:8080", // backend running locally in dev
+        target: "http://localhost:8080",
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ""), // strip /api before forwarding
       },
     },
   },

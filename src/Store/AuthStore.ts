@@ -1,17 +1,13 @@
-import User from "@/entities/UserContext";
-import { axiosInstance } from "@/services/ApiClient";
-import { create } from "zustand";
+﻿import { create } from "zustand";
 import { persist } from "zustand/middleware";
-
-
+import User from "@/entities/UserContext";
 
 interface AuthState {
   user: User | null;
   accessToken: string | null;
   loading: boolean;
-  setAccessToken: (token: string | null) => void;
-  login: (email: string, password: string) => Promise<void>;
-  logout: () => Promise<void>;
+  login: (phoneNumber: string, password: string) => Promise<void>;
+  logout: () => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -19,41 +15,32 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       accessToken: null,
-      loading: true,
+      loading: false,
 
-      setAccessToken: (token) => set({ accessToken: token }),
-
-      login: async (email, password) => {
-        try {
-          const res = await axiosInstance.post<{ token: string }>(
-            "/auth/login",
-            {
-              email,
-              password,
-            }
-          );
-          const token = res.data.token;
-          set({ accessToken: token });
-
-          const userRes = await axiosInstance.get<User>("/auth/currentUser", {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          set({ user: userRes.data, loading: false });
-        } catch {
-          set({ user: null, accessToken: null, loading: false });
+      login: async (phoneNumber, password) => {
+        if (!phoneNumber.trim() || !password.trim()) {
+          throw new Error("Phone number and password are required.");
         }
+
+        set({
+          user: {
+            id: 1,
+            username: "Parish Administrator",
+            email: "admin@sttheresa.org",
+            role: "PARISH_ADMIN",
+          },
+          accessToken: "demo-parish-token",
+          loading: false,
+        });
       },
 
-      logout: async () => {
-        await axiosInstance.post("/auth/logout");
-        set({ user: null, accessToken: null });
-      },
+      logout: () => set({ user: null, accessToken: null }),
     }),
     {
-      name: "auth-storage",
+      name: "st-theresa-demo-auth",
       partialize: (state) => ({
-        accessToken: state.accessToken,
         user: state.user,
+        accessToken: state.accessToken,
       }),
     }
   )

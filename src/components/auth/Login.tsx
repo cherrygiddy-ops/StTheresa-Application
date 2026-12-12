@@ -1,265 +1,140 @@
-import { useNavigate, Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import { ArrowUpRight, BarChart3, ShieldCheck } from 'lucide-react'
-import CashbookMark from '@/components/CashbookMark'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import useLogin from '@/hooks/useLogin'
-import { useForm } from 'react-hook-form'
-import { z } from 'zod'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
-import { useAuthStore } from '@/Store/AuthStore'
-
-const loginSchema = z.object({
-  phoneNumber: z.string().min(9, { message: 'Provide a valid phone number' }),
-  password: z
-    .string()
-    .min(6, { message: 'Password must be at least 6 characters' }),
-})
-
-type LoginData = z.infer<typeof loginSchema>
+﻿import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Church, LockKeyhole, UserRound, ShieldCheck } from "lucide-react";
+import { useAuthStore } from "@/Store/AuthStore";
 
 export default function Login() {
-  const [errorMessage, setErrorMessage] = useState('')
-  const navigate = useNavigate()
-  const login = useLogin()
+  const navigate = useNavigate();
+  const login = useAuthStore((state) => state.login);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<LoginData>({
-    resolver: zodResolver(loginSchema),
-  })
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
- const onSubmit = async (data: LoginData) => {
-  try {
-    setErrorMessage("");
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
 
-    await login.mutateAsync({
-      phoneNumber: data.phoneNumber,
-      password: data.password,
-    });
+    try {
+      await login(username, password);
+      navigate("/dashboard");
+    } catch {
+      setError("Please enter your username and password.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  } catch (err) {
-    console.error(err);
-
-    setErrorMessage(
-      "Login failed. Please check your phone number and password."
-    );
-  }
-};
   return (
-    <div className="min-h-screen flex bg-background">
-      {/* =========================
-          LEFT PANEL
-      ========================== */}
-      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-emerald-950">
-        <div className="absolute inset-0">
-          <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
-          <div className="absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl" />
+    <div className="min-h-screen grid lg:grid-cols-2 bg-slate-50">
+      <div className="hidden lg:flex flex-col justify-between bg-emerald-950 p-12 text-white">
+        <div className="flex items-center gap-3">
+          <div className="rounded-2xl bg-white/10 p-3">
+            <Church size={34} />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold">St Theresa Parish</h1>
+            <p className="text-sm text-emerald-200">Parish Management System</p>
+          </div>
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6 }}
-          className="relative z-10 flex items-center justify-center w-full p-12"
-        >
-          <div className="max-w-md text-white">
-            {/* Logo */}
-            <div className="flex items-center gap-3 mb-10">
-              <CashbookMark className="h-14 w-14 rounded-2xl shadow-lg shadow-emerald-500/20" iconClassName="h-7 w-7" />
+        <div className="max-w-lg">
+          <p className="mb-4 text-sm font-semibold uppercase tracking-widest text-emerald-300">
+            Welcome
+          </p>
+          <h2 className="text-5xl font-bold leading-tight">
+            Serving our parish through better management.
+          </h2>
+          <p className="mt-6 text-lg leading-relaxed text-emerald-100/70">
+            A central place to manage parish membership, sacraments,
+            activities and financial records.
+          </p>
+        </div>
 
-              <div>
-                <h1 className="text-3xl font-bold tracking-tight">Cashbook</h1>
-
-                <p className="text-sm text-emerald-200/70">
-                  Financial Management
-                </p>
-              </div>
-            </div>
-
-            <h2 className="text-4xl font-bold leading-tight">
-              Take control of your
-              <span className="text-emerald-400"> business finances.</span>
-            </h2>
-
-            <p className="mt-5 text-lg text-emerald-100/70 leading-relaxed">
-              Record transactions, monitor cash flow, manage your business, and
-              keep your financial records organized — all in one place.
-            </p>
-
-            {/* Features */}
-            <div className="mt-12 space-y-4">
-              <div className="flex items-start gap-4 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-5">
-                <div className="flex items-center justify-center h-10 w-10 rounded-xl bg-emerald-500/15">
-                  <ArrowUpRight className="h-5 w-5 text-emerald-400" />
-                </div>
-
-                <div>
-                  <p className="font-semibold">Track Transactions</p>
-
-                  <p className="text-sm text-white/50 mt-1">
-                    Record income, expenses and daily cash movements.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-5">
-                <div className="flex items-center justify-center h-10 w-10 rounded-xl bg-emerald-500/15">
-                  <BarChart3 className="h-5 w-5 text-emerald-400" />
-                </div>
-
-                <div>
-                  <p className="font-semibold">Understand Your Cash Flow</p>
-
-                  <p className="text-sm text-white/50 mt-1">
-                    Get a clear view of your business performance.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-5">
-                <div className="flex items-center justify-center h-10 w-10 rounded-xl bg-emerald-500/15">
-                  <ShieldCheck className="h-5 w-5 text-emerald-400" />
-                </div>
-
-                <div>
-                  <p className="font-semibold">Secure & Multi-User</p>
-
-                  <p className="text-sm text-white/50 mt-1">
-                    Manage access for owners, accountants and team members.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <p className="mt-10 text-xs text-white/30">
-              Simple • Secure • Powerful
-            </p>
-          </div>
-        </motion.div>
+        <div className="flex items-center gap-2 text-sm text-emerald-200/60">
+          <ShieldCheck size={17} />
+          Parish administration portal
+        </div>
       </div>
 
-      {/* =========================
-          RIGHT PANEL
-      ========================== */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-8 bg-background">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.2 }}
-          className="w-full max-w-md"
-        >
-          {/* Mobile logo */}
-          <div className="flex lg:hidden items-center gap-3 mb-10">
-            <CashbookMark className="h-12 w-12 rounded-xl" iconClassName="h-6 w-6" />
-
+      <div className="flex items-center justify-center p-6 sm:p-12">
+        <div className="w-full max-w-md">
+          <div className="mb-10 flex items-center gap-3 lg:hidden">
+            <div className="rounded-xl bg-emerald-900 p-3 text-white">
+              <Church size={28} />
+            </div>
             <div>
-              <h1 className="text-2xl font-bold">Cashbook</h1>
-
-              <p className="text-xs text-muted-foreground">
-                Financial Management
-              </p>
+              <h1 className="text-xl font-bold text-slate-900">St Theresa Parish</h1>
+              <p className="text-sm text-slate-500">Management System</p>
             </div>
           </div>
 
-          {/* Heading */}
-          <div>
-            <h2 className="text-3xl font-bold tracking-tight text-foreground">
-              Welcome back
-            </h2>
-
-            <p className="mt-2 text-muted-foreground">
-              Sign in to your Cashbook account
+          <div className="mb-8">
+            <h2 className="text-3xl font-bold text-slate-900">Welcome back</h2>
+            <p className="mt-2 text-slate-500">
+              Sign in to access the parish administration portal.
             </p>
           </div>
 
-          {/* Login form */}
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-5">
-            {/* Username */}
-            <div className="space-y-2">
-              {' '}
-              <Label htmlFor="phoneNumber"> Phone Number </Label>{' '}
-              <Input
-                id="phoneNumber"
-                type="tel"
-                placeholder="e.g. 0712345678"
-                autoComplete="tel"
-                {...register('phoneNumber')}
-                className="h-12 rounded-xl"
-              />{' '}
-              {errors.phoneNumber && (
-                <p className="text-red-500 text-xs">
-                  {' '}
-                  {errors.phoneNumber.message}{' '}
-                </p>
-              )}{' '}
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                Username
+              </label>
+              <div className="flex items-center rounded-xl border border-slate-200 bg-white px-4 focus-within:border-emerald-600">
+                <UserRound size={18} className="text-slate-400" />
+                <input
+                  type="text"
+                  required
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter your username"
+                  className="h-12 w-full bg-transparent px-3 text-sm outline-none"
+                />
+              </div>
             </div>
 
-            {/* Password */}
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-
-              <Input
-                id="password"
-                type="password"
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                {...register('password')}
-                className="h-12 rounded-xl"
-              />
-
-              {errors.password && (
-                <p className="text-red-500 text-xs">
-                  {errors.password.message}
-                </p>
-              )}
+            <div>
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                Password
+              </label>
+              <div className="flex items-center rounded-xl border border-slate-200 bg-white px-4 focus-within:border-emerald-600">
+                <LockKeyhole size={18} className="text-slate-400" />
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="h-12 w-full bg-transparent px-3 text-sm outline-none"
+                />
+              </div>
             </div>
 
-            {/* Error */}
-            {errorMessage && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
-                <p className="text-sm text-red-600">{errorMessage}</p>
+            {error && (
+              <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                {error}
               </div>
             )}
 
-            {/* Sign in */}
-            <Button
+            <button
               type="submit"
-              disabled={login.isPending}
-              className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-lg shadow-emerald-600/20"
+              disabled={loading}
+              className="h-12 w-full rounded-xl bg-emerald-800 font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-60"
             >
-              {login.isPending ? 'Signing in...' : 'Sign In'}
-            </Button>
+              {loading ? "Signing in..." : "Sign In"}
+            </button>
           </form>
 
-          {/* =========================
-              SIGN UP
-          ========================== */}
-          <div className="mt-6 text-center">
-            <p className="text-sm text-muted-foreground">
-              Don't have a Cashbook account?{' '}
-              <Link
-                to="/signup"
-                className="font-semibold text-emerald-600 hover:text-emerald-700 hover:underline transition-colors"
-              >
-                Create an account
-              </Link>
-            </p>
-          </div>
-
-          {/* Footer */}
-          <div className="mt-8 text-center">
-            <p className="text-xs text-muted-foreground">
-              © {new Date().getFullYear()} Cashbook. All rights reserved.
-            </p>
-          </div>
-        </motion.div>
+          <p className="mt-8 text-center text-xs text-slate-400">
+            St Theresa Catholic Parish · Demo Environment
+          </p>
+        </div>
       </div>
     </div>
-  )
+  );
 }
