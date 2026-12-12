@@ -1,0 +1,54 @@
+name: Build and Publish Cashbook Frontend
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/cherrygiddy-ops/cashbook-frontend
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+      - name: Notify central deployment repository
+        uses: peter-evans/repository-dispatch@v3
+        with:
+          token: ${{ secrets.CASHBOOK_DEPLOY_TOKEN }}
+          repository: cherrygiddy-ops/CashBook-Deployment
+          event-type: cashbook-image-updated
+          client-payload: |
+            {
+              "service": "frontend",
+              "image": "ghcr.io/cherrygiddy-ops/cashbook-frontend",
+              "tag": "${{ github.sha }}"
+            }
