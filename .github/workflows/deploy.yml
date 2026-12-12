@@ -1,4 +1,4 @@
-name: Build and Publish Cashbook Frontend
+name: Build and Publish St Theresa Frontend
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE_NAME: ghcr.io/cherrygiddy-ops/cashbook-frontend
+  IMAGE_NAME: ghcr.io/cherrygiddy-ops/sttheresa-frontend
 
 jobs:
   build-and-publish:
@@ -31,7 +31,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push frontend image
+      - name: Build and push St Theresa frontend
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -39,16 +39,3 @@ jobs:
           tags: |
             ${{ env.IMAGE_NAME }}:latest
             ${{ env.IMAGE_NAME }}:${{ github.sha }}
-
-      - name: Notify central deployment repository
-        uses: peter-evans/repository-dispatch@v3
-        with:
-          token: ${{ secrets.CASHBOOK_DEPLOY_TOKEN }}
-          repository: cherrygiddy-ops/CashBook-Deployment
-          event-type: cashbook-image-updated
-          client-payload: |
-            {
-              "service": "frontend",
-              "image": "ghcr.io/cherrygiddy-ops/cashbook-frontend",
-              "tag": "${{ github.sha }}"
-            }
