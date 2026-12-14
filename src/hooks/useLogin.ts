@@ -1,62 +1,66 @@
-// src/hooks/useLogin.ts
-
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import type { AxiosError } from "axios";
-import type User from "../entities/UserContext";
-import { axiosInstance } from "../services/ApiClient";
-import LoginService from "../services/LoginService";
+
+import type User from "@/entities/UserContext";
+import type { LoginPayload } from "@/entities/LoginPayload";
+import type LoginResponse from "@/entities/LoginResponse";
+import LoginService from "@/services/LoginService";
+import { axiosInstance } from "@/services/ApiClient";
 import { useAuthStore } from "@/Store/AuthStore";
 
+interface LoginResult {
+  token: string;
+  user: User;
+}
+
 const useLogin = () => {
-  const setAccessToken = useAuthStore((s) => s.setAccessToken);
+  const setAuth = useAuthStore((state) => state.setAuth);
   const navigate = useNavigate();
 
-  return useMutation<
-    { token: string },
-    AxiosError,
-    { phoneNumber: string; password: string }
-  >({
+  return useMutation<LoginResult, AxiosError, LoginPayload>({
     mutationFn: async (payload) => {
-      return await LoginService.login(payload);
-    },
+      const response: LoginResponse = await LoginService.login(payload);
 
-    onSuccess: async (data) => {
-      setAccessToken(data.token);
-
-      const userRes = await axiosInstance.get<User>(
+      const userResponse = await axiosInstance.get<User>(
         "/auth/currentUser",
         {
           headers: {
-            Authorization: `Bearer ${data.token}`,
+            Authorization: `Bearer ${response.token}`,
           },
         }
       );
 
-      useAuthStore.setState({
-        user: userRes.data,
-        loading: false,
+      return {
+        token: response.token,
+        user: userResponse.data,
+      };
+    },
+
+    onSuccess: (data) => {
+      setAuth(data.user, data.token);
+
+      toast.success("Login successful.", {
+        description: `Welcome, ${data.user.username}.`,
       });
 
-      toast.success("Login successful!", {
-        description: "Welcome to Cashbook.",
-        duration: 3000,
-      });
-
-      // Go to the protected Cashbook dashboard
-      navigate("/dashboard");
+      navigate("/dashboard", { replace: true });
     },
 
     onError: (error) => {
-      const message =
-        typeof error.response?.data === "string"
-          ? error.response.data
-          : (error.response?.data as { message?: string })?.message ||
-            error.message ||
-            "Please try again.";
+      const responseData = error.response?.data;
 
-      toast.error("Login failed", { description: message, duration: 4000 });
+      const message =
+        typeof responseData === "string"
+          ? responseData
+          : (responseData as { message?: string } | undefined)?.message ||
+            "Invalid username or password. Please try again.";
+
+      toast.error("Login failed", {
+        description: message,
+        duration: 4000,
+      });
     },
   });
 };

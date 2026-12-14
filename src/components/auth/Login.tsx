@@ -1,29 +1,25 @@
-﻿import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Church, LockKeyhole, UserRound, ShieldCheck } from "lucide-react";
-import { useAuthStore } from "@/Store/AuthStore";
+import useLogin from "@/hooks/useLogin";
 
 export default function Login() {
   const navigate = useNavigate();
-  const login = useAuthStore((state) => state.login);
+  const loginMutation = useLogin();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    setLoading(true);
 
     try {
-      await login(username, password);
-      navigate("/dashboard");
+      await loginMutation.mutateAsync({
+        username: username.trim(),
+        password,
+      });
     } catch {
-      setError("Please enter your username and password.");
-    } finally {
-      setLoading(false);
+      // The login hook displays the error notification.
     }
   };
 
@@ -35,7 +31,7 @@ export default function Login() {
             <Church size={34} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold">St Theresa Parish</h1>
+            <h1 className="text-2xl font-bold">St Theresa Of The Child Jesus Roman Catholic Church</h1>
             <p className="text-sm text-emerald-200">Parish Management System</p>
           </div>
         </div>
@@ -115,23 +111,17 @@ export default function Login() {
               </div>
             </div>
 
-            {error && (
-              <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-                {error}
-              </div>
-            )}
-
             <button
               type="submit"
-              disabled={loading}
+              disabled={loginMutation.isPending}
               className="h-12 w-full rounded-xl bg-emerald-800 font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-60"
             >
-              {loading ? "Signing in..." : "Sign In"}
+              {loginMutation.isPending ? "Signing in..." : "Sign In"}
             </button>
           </form>
 
           <p className="mt-8 text-center text-xs text-slate-400">
-            St Theresa Catholic Parish · Demo Environment
+            St Theresa Catholic Parish · Administration Portal
           </p>
         </div>
       </div>

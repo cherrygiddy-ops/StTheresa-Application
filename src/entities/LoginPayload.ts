@@ -1,4 +1,4 @@
 export interface LoginPayload {
-  phoneNumber: string;
+  username: string;
   password: string;
 }
