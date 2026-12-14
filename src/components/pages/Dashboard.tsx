@@ -1,42 +1,182 @@
-﻿import {
-  ArrowDownRight,
-  ArrowUpRight,
+﻿import { useQuery } from "@tanstack/react-query";
+import {
   CalendarDays,
   Church,
   CreditCard,
+  HandCoins,
+  HeartHandshake,
+  MapPin,
   Users,
+  Wallet,
 } from "lucide-react";
 
-const stats = [
-  { title: "Registered Members", value: "2,458", note: "+12 this month", icon: Users },
-  { title: "Families", value: "684", note: "Across all communities", icon: Church },
-  { title: "Monthly Collections", value: "KES 485,200", note: "+8.5% from last month", icon: ArrowUpRight },
-  { title: "Monthly Expenses", value: "KES 126,400", note: "Within monthly budget", icon: CreditCard },
-];
+import MemberService from "@/services/MemberService";
+import SubParishService from "@/services/SubParishService";
+import SmallChristianCommunityService from "@/services/SmallChristianCommunityService";
+import MemberFinancialRecordService from "@/services/MemberFinancialRecordService";
+import queryKeys from "@/hooks/queryKeys";
 
-const activities = [
-  { title: "Sunday Mass", detail: "Main Church · 8:00 AM", status: "Completed" },
-  { title: "Youth Fellowship", detail: "Parish Hall · 2:00 PM", status: "Upcoming" },
-  { title: "Finance Committee Meeting", detail: "Parish Office · 4:00 PM", status: "Upcoming" },
-  { title: "Baptism Preparation", detail: "Catechism Room · 10:00 AM", status: "Upcoming" },
-];
+import type { ContributionType } from "@/entities/MemberFinancialRecordRequest";
 
-const transactions = [
-  { description: "Sunday Offering", category: "Collections", amount: "+ KES 85,000" },
-  { description: "Church Maintenance", category: "Maintenance", amount: "- KES 24,500" },
-  { description: "Development Contribution", category: "Contributions", amount: "+ KES 120,000" },
-  { description: "Electricity Bill", category: "Utilities", amount: "- KES 8,400" },
-];
+const currency = (amount: number) =>
+  new Intl.NumberFormat("en-KE", {
+    style: "currency",
+    currency: "KES",
+    maximumFractionDigits: 2,
+  }).format(amount);
+
+const contributionLabels: Record<ContributionType, string> = {
+  TEN_PERCENT: "10% Contribution",
+  SELF_RELIANCE: "Self-Reliance",
+};
+
+const formatDate = (date: string) => {
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Invalid date";
+  }
+
+  return parsedDate.toLocaleDateString("en-KE", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
 
 export default function Dashboard() {
+  const membersQuery = useQuery({
+    queryKey: queryKeys.members.all,
+    queryFn: () => MemberService.getAll(),
+  });
+
+  const subParishesQuery = useQuery({
+    queryKey: queryKeys.organization.subParishes,
+    queryFn: () => SubParishService.getAll(),
+  });
+
+  const communitiesQuery = useQuery({
+    queryKey: queryKeys.organization.sccs,
+    queryFn: () => SmallChristianCommunityService.getAll(),
+  });
+
+  const contributionsQuery = useQuery({
+    queryKey: queryKeys.finance.all,
+    queryFn: () => MemberFinancialRecordService.getAll(),
+  });
+
+  const members = membersQuery.data ?? [];
+  const subParishes = subParishesQuery.data ?? [];
+  const communities = communitiesQuery.data ?? [];
+  const contributions = contributionsQuery.data ?? [];
+
+  const activeMembers = members;
+  const activeSubParishes = subParishes.filter((item) => item.active);
+  const activeCommunities = communities.filter((item) => item.active);
+
+  const totalContributions = contributions.reduce(
+    (total, record) => total + Number(record.amount || 0),
+    0
+  );
+
+  const tenPercentTotal = contributions
+    .filter((record) => record.contributionType === "TEN_PERCENT")
+    .reduce((total, record) => total + Number(record.amount || 0), 0);
+
+  const selfRelianceTotal = contributions
+    .filter((record) => record.contributionType === "SELF_RELIANCE")
+    .reduce((total, record) => total + Number(record.amount || 0), 0);
+
+  const recentContributions = [...contributions]
+    .sort(
+      (a, b) =>
+        new Date(b.paymentDate).getTime() -
+        new Date(a.paymentDate).getTime()
+    )
+    .slice(0, 8);
+
+  const membershipBySubParish = activeSubParishes
+    .map((subParish) => ({
+      name: subParish.name,
+      count: activeMembers.filter(
+        (member) => member.subParishId === subParish.id
+      ).length,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const highestMembership = Math.max(
+    1,
+    ...membershipBySubParish.map((item) => item.count)
+  );
+
+  const isLoading =
+    membersQuery.isLoading ||
+    subParishesQuery.isLoading ||
+    communitiesQuery.isLoading ||
+    contributionsQuery.isLoading;
+
+  const hasError =
+    membersQuery.isError ||
+    subParishesQuery.isError ||
+    communitiesQuery.isError ||
+    contributionsQuery.isError;
+
+  const stats = [
+    {
+      title: "Registered Members",
+      value: activeMembers.length.toLocaleString("en-KE"),
+      note: "Active registered members",
+      icon: Users,
+    },
+    {
+      title: "Sub-Parishes",
+      value: activeSubParishes.length.toLocaleString("en-KE"),
+      note: "Active sub-parishes",
+      icon: Church,
+    },
+    {
+      title: "Small Christian Communities",
+      value: activeCommunities.length.toLocaleString("en-KE"),
+      note: "Active SCCs",
+      icon: Users,
+    },
+    {
+      title: "Total Contributions",
+      value: currency(totalContributions),
+      note: `${contributions.length} recorded transactions`,
+      icon: Wallet,
+    },
+    {
+      title: "10% Contributions",
+      value: currency(tenPercentTotal),
+      note: "Total recorded 10% contributions",
+      icon: HandCoins,
+    },
+    {
+      title: "Self-Reliance Contributions",
+      value: currency(selfRelianceTotal),
+      note: "Total recorded self-reliance contributions",
+      icon: HeartHandshake,
+    },
+  ];
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm text-slate-500">Saturday, 12 December 2026</p>
+          <p className="text-sm text-slate-500">
+            {new Date().toLocaleDateString("en-KE", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </p>
+
           <h1 className="mt-1 text-2xl font-bold text-slate-900">
             Parish Dashboard
           </h1>
+
           <p className="mt-1 text-sm text-slate-500">
             Welcome back. Here is an overview of your parish.
           </p>
@@ -48,21 +188,34 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      {hasError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          Some dashboard information could not be loaded. Please check your
+          connection and try again.
+        </div>
+      )}
+
+      <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {stats.map((stat) => {
           const Icon = stat.icon;
 
           return (
-            <div key={stat.title} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between">
+            <div
+              key={stat.title}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            >
+              <div className="flex items-center justify-between gap-3">
                 <p className="text-sm text-slate-500">{stat.title}</p>
+
                 <div className="rounded-xl bg-emerald-50 p-3 text-emerald-800">
                   <Icon size={21} />
                 </div>
               </div>
-              <h2 className="mt-5 text-2xl font-bold text-slate-900">
-                {stat.value}
+
+              <h2 className="mt-5 break-words text-2xl font-bold text-slate-900">
+                {isLoading ? "Loading..." : stat.value}
               </h2>
+
               <p className="mt-2 text-xs text-slate-500">{stat.note}</p>
             </div>
           );
@@ -73,64 +226,125 @@ export default function Dashboard() {
         <div className="rounded-2xl border border-slate-200 bg-white p-6 xl:col-span-2">
           <div className="mb-6 flex items-center justify-between">
             <div>
-              <h2 className="font-bold text-slate-900">Recent Transactions</h2>
-              <p className="mt-1 text-sm text-slate-500">Sample parish financial activity</p>
+              <h2 className="font-bold text-slate-900">
+                Recent Contributions
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Latest recorded financial contributions
+              </p>
             </div>
+
             <CreditCard className="text-emerald-700" size={22} />
           </div>
 
-          <div className="space-y-4">
-            {transactions.map((transaction) => (
-              <div key={transaction.description} className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4 last:border-0 last:pb-0">
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">{transaction.description}</p>
-                  <p className="mt-1 text-xs text-slate-500">{transaction.category}</p>
+          {contributionsQuery.isLoading ? (
+            <p className="py-8 text-center text-sm text-slate-500">
+              Loading contributions...
+            </p>
+          ) : contributionsQuery.isError ? (
+            <p className="py-8 text-center text-sm text-red-600">
+              Unable to load contribution records.
+            </p>
+          ) : recentContributions.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">
+              No contribution records found.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {recentContributions.map((record) => (
+                <div
+                  key={record.id}
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 last:border-0 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-800">
+                      {record.memberName}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      {contributionLabels[record.contributionType]} ·{" "}
+                      {record.paymentMethod.replace(/_/g, " ")}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-400">
+                      {formatDate(record.paymentDate)}
+                    </p>
+                  </div>
+
+                  <p className="whitespace-nowrap text-sm font-semibold text-emerald-700">
+                    {currency(Number(record.amount))}
+                  </p>
                 </div>
-                <p className={`whitespace-nowrap text-sm font-semibold ${
-                  transaction.amount.startsWith("+") ? "text-emerald-700" : "text-red-600"
-                }`}>
-                  {transaction.amount}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6">
           <div className="mb-6 flex items-center gap-3">
-            <CalendarDays className="text-emerald-700" size={22} />
+            <MapPin className="text-emerald-700" size={22} />
+
             <div>
-              <h2 className="font-bold text-slate-900">Parish Activities</h2>
-              <p className="text-xs text-slate-500">Sample daily schedule</p>
+              <h2 className="font-bold text-slate-900">
+                Membership Distribution
+              </h2>
+              <p className="text-xs text-slate-500">
+                Active members by sub-parish
+              </p>
             </div>
           </div>
 
-          <div className="space-y-5">
-            {activities.map((activity) => (
-              <div key={activity.title} className="border-l-2 border-emerald-600 pl-4">
-                <p className="text-sm font-semibold text-slate-800">{activity.title}</p>
-                <p className="mt-1 text-xs text-slate-500">{activity.detail}</p>
-                <span className={`mt-2 inline-block rounded-full px-2.5 py-1 text-xs ${
-                  activity.status === "Completed"
-                    ? "bg-emerald-50 text-emerald-700"
-                    : "bg-amber-50 text-amber-700"
-                }`}>
-                  {activity.status}
-                </span>
-              </div>
-            ))}
-          </div>
+          {membersQuery.isLoading || subParishesQuery.isLoading ? (
+            <p className="py-8 text-center text-sm text-slate-500">
+              Loading membership...
+            </p>
+          ) : membersQuery.isError || subParishesQuery.isError ? (
+            <p className="py-8 text-center text-sm text-red-600">
+              Unable to load membership distribution.
+            </p>
+          ) : membershipBySubParish.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">
+              No sub-parish membership data available.
+            </p>
+          ) : (
+            <div className="space-y-5">
+              {membershipBySubParish.map((item) => (
+                <div key={item.name}>
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="truncate text-sm font-medium text-slate-700">
+                      {item.name}
+                    </p>
+
+                    <span className="text-sm font-semibold text-slate-900">
+                      {item.count}
+                    </span>
+                  </div>
+
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-emerald-600"
+                      style={{
+                        width: `${(item.count / highestMembership) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
       <div className="rounded-2xl bg-emerald-950 p-6 text-white">
         <div className="flex items-center gap-3">
-          <ArrowDownRight className="text-emerald-300" size={25} />
+          <CalendarDays className="text-emerald-300" size={25} />
+
           <div>
-            <h2 className="font-semibold">Demo Dashboard</h2>
+            <h2 className="font-semibold">Live Parish Overview</h2>
             <p className="mt-1 text-sm text-emerald-100/70">
-              All figures and activities displayed here are sample data.
-              They are not connected to the parish database.
+              Dashboard figures are calculated from the parish membership,
+              organization and financial records APIs. Contributions represent
+              recorded transactions, not expenses or account balances.
             </p>
           </div>
         </div>
@@ -138,3 +352,5 @@ export default function Dashboard() {
     </div>
   );
 }
+
+
