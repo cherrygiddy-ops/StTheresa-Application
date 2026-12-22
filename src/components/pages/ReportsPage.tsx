@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import useMembers from "@/hooks/members/useMembers";
 import MemberFinancialRecordService from "@/services/MemberFinancialRecordService";
+import SubParishService from "@/services/SubParishService";
 import queryKeys from "@/hooks/queryKeys";
 
 import type { ContributionType } from "@/entities/MemberFinancialRecordRequest";
@@ -31,6 +32,7 @@ const contributionLabels: Record<ContributionType, string> = {
 export default function ReportsPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [selectedSubParishId, setSelectedSubParishId] = useState("");
 
   const {
     data: records = [],
@@ -49,19 +51,38 @@ export default function ReportsPage() {
     refetch: refetchMembers,
   } = useMembers();
 
-  const filteredRecords = useMemo(() => {
-    return records.filter((record) => {
-      if (startDate && record.paymentDate < startDate) return false;
-      if (endDate && record.paymentDate > endDate) return false;
-      return true;
-    });
-  }, [records, startDate, endDate]);
+  const {
+    data: subParishes = [],
+    isLoading: loadingSubParishes,
+    isError: subParishesError,
+    refetch: refetchSubParishes,
+  } = useQuery({
+    queryKey: queryKeys.organization.subParishes,
+    queryFn: () => SubParishService.getAll(),
+  });
 
   const memberMap = useMemo(
     () => new Map(members.map((member) => [member.id, member])),
     [members]
   );
 
+  const selectedSubParish = subParishes.find(
+    (subParish) => subParish.id === selectedSubParishId
+  );
+
+  const filteredRecords = useMemo(() => {
+    return records.filter((record) => {
+      if (startDate && record.paymentDate < startDate) return false;
+      if (endDate && record.paymentDate > endDate) return false;
+
+      if (selectedSubParishId) {
+        const member = memberMap.get(record.memberId);
+        if (member?.subParishId !== selectedSubParishId) return false;
+      }
+
+      return true;
+    });
+  }, [records, startDate, endDate, selectedSubParishId, memberMap]);
   const totalTenPercent = filteredRecords
     .filter((record) => record.contributionType === "TEN_PERCENT")
     .reduce((sum, record) => sum + Number(record.amount), 0);
@@ -124,7 +145,7 @@ export default function ReportsPage() {
     const pageWidth = doc.internal.pageSize.getWidth();
 
     doc.setProperties({
-      title: "St Theresa Catholic Parish - Financial Contributions Report",
+      title: `St Theresa Catholic Parish - ${selectedSubParish?.name || "Entire Parish"} Financial Contributions Report`,
       subject: "Member contributions grouped by Sub-Parish",
       author: "St Theresa Catholic Parish",
     });
@@ -148,7 +169,8 @@ export default function ReportsPage() {
       ? `${startDate || "Beginning"} to ${endDate || "Present"}`
       : "All recorded transactions";
 
-    doc.text(`Reporting Period: ${period}`, 14, 34);
+    doc.text(`Report Scope: ${selectedSubParish?.name || "Entire Parish"}`, 14, 31);
+    doc.text(`Reporting Period: ${period}`, 14, 38);
     doc.text(
       `Generated: ${new Date().toLocaleDateString("en-KE")}`,
       pageWidth - 14,
@@ -158,7 +180,7 @@ export default function ReportsPage() {
 
     // Financial summary
     autoTable(doc, {
-      startY: 39,
+      startY: 43,
       head: [["10% Contributions", "Self Reliance", "Grand Total"]],
       body: [[
         currency(totalTenPercent),
@@ -339,7 +361,7 @@ export default function ReportsPage() {
 
       rows.push([
         "",
-        "PARISH GRAND TOTAL",
+        selectedSubParish ? "SUB-PARISH GRAND TOTAL" : "PARISH GRAND TOTAL",
         "",
         currency(grandTotal),
       ]);
@@ -396,17 +418,21 @@ export default function ReportsPage() {
       );
     }
 
-    const filename = `St-Theresa-Contributions-Report-${new Date().toISOString().slice(0, 10)}.pdf`;
+    const scopeSlug = (selectedSubParish?.name || "Entire-Parish")
+      .replace(/[^a-zA-Z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const filename = `St-Theresa-${scopeSlug}-Contributions-Report-${new Date().toISOString().slice(0, 10)}.pdf`;
     doc.save(filename);
   };
 
   const clearFilters = () => {
     setStartDate("");
     setEndDate("");
+    setSelectedSubParishId("");
   };
 
-  const loading = loadingRecords || loadingMembers;
-  const hasError = recordsError || membersError;
+  const loading = loadingRecords || loadingMembers || loadingSubParishes;
+  const hasError = recordsError || membersError || subParishesError;
 
   return (
     <div className="space-y-7">
@@ -475,6 +501,28 @@ export default function ReportsPage() {
               onChange={(event) => setEndDate(event.target.value)}
               className="rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="reportSubParish"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
+              Sub-Parish
+            </label>
+            <select
+              id="reportSubParish"
+              value={selectedSubParishId}
+              onChange={(event) => setSelectedSubParishId(event.target.value)}
+              className="rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
+            >
+              <option value="">All Parish</option>
+              {subParishes.map((subParish) => (
+                <option key={subParish.id} value={subParish.id}>
+                  {subParish.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           <button
@@ -690,7 +738,7 @@ export default function ReportsPage() {
                             {contributionLabels[record.contributionType]}
                           </td>
                           <td className="p-3 text-slate-600">
-                            {record.reference || "—"}
+                            {record.reference || "Ã¢â‚¬â€"}
                           </td>
                           <td className="p-3 text-right font-semibold text-slate-800">
                             {currency(Number(record.amount))}
@@ -752,8 +800,3 @@ export default function ReportsPage() {
     </div>
   );
 }
-
-
-
-
-
