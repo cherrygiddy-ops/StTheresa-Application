@@ -712,7 +712,7 @@ export default function ReportsPage() {
                       <th className="p-3">National ID</th>
                       <th className="p-3">Sub-Parish</th>
                       <th className="p-3">Contribution</th>
-                      <th className="p-3">Reference</th>
+                      {/* <th className="p-3">Reference</th> */}
                       <th className="p-3 text-right">Amount</th>
                     </tr>
                   </thead>
