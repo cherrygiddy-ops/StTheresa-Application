@@ -737,9 +737,9 @@ export default function ReportsPage() {
                           <td className="p-3 text-slate-700">
                             {contributionLabels[record.contributionType]}
                           </td>
-                          <td className="p-3 text-slate-600">
+                          {/* <td className="p-3 text-slate-600">
                             {record.reference || "-"}
-                          </td>
+                          </td> */}
                           <td className="p-3 text-right font-semibold text-slate-800">
                             {currency(Number(record.amount))}
                           </td>
