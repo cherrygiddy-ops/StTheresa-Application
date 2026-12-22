@@ -287,14 +287,14 @@ export default function ReportsPage() {
       });
 
       const rows: Array<Array<string | {
-        content: string;
-        colSpan: number;
-        styles: {
-          fontStyle: "bold";
-          fillColor: number[];
-          textColor?: number[];
-        };
-      }>> = [];
+  content: string;
+  colSpan: number;
+  styles: {
+    fontStyle: "bold";
+    fillColor: [number, number, number];
+    textColor?: [number, number, number];
+  };
+}>> = [];
 
       const subParishNames = [...grouped.keys()].sort((a, b) =>
         a.localeCompare(b)
@@ -402,7 +402,7 @@ export default function ReportsPage() {
     });
 
     // Page numbers
-    const pageCount = doc.internal.getNumberOfPages();
+    const pageCount = doc.getNumberOfPages();
 
     for (let page = 1; page <= pageCount; page++) {
       doc.setPage(page);
@@ -738,7 +738,7 @@ export default function ReportsPage() {
                             {contributionLabels[record.contributionType]}
                           </td>
                           <td className="p-3 text-slate-600">
-                            {record.reference || "Ã¢â‚¬â€"}
+                            {record.reference || "-"}
                           </td>
                           <td className="p-3 text-right font-semibold text-slate-800">
                             {currency(Number(record.amount))}
