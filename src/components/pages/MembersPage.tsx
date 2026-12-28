@@ -7,7 +7,6 @@ import type { MemberResponse } from "@/entities/MemberResponse";
 import useMembers from "@/hooks/members/useMembers";
 import useCreateMember from "@/hooks/members/useCreateMember";
 import useUpdateMember from "@/hooks/members/useUpdateMember";
-import useSubParishes from "@/hooks/organization/useSubParishes";
 import useCommunities from "@/hooks/organization/useCommunities";
 
 type SearchOption = {
@@ -95,11 +94,11 @@ function SearchableDropdown({
     </div>
   );
 }
+
 const emptyForm = {
   nationalId: "",
   fullName: "",
   phoneNumber: "",
-  subParishId: "",
   smallChristianCommunityId: "",
 };
 
@@ -110,19 +109,19 @@ export default function MembersPage() {
   const [error, setError] = useState("");
 
   const membersQuery = useMembers();
-  const subParishesQuery = useSubParishes();
-  const communitiesQuery = useCommunities(form.subParishId);
+  const communitiesQuery = useCommunities();
 
   const createMember = useCreateMember();
   const updateMember = useUpdateMember();
 
   const members = membersQuery.data ?? [];
-  const subParishes = (subParishesQuery.data ?? []).filter(
-    (item) => item.active
-  );
-  const communities = (communitiesQuery.data ?? []).filter(
-    (item) => item.active
-  );
+
+  const communities = (communitiesQuery.data ?? [])
+    .filter((item) => item.active)
+    .map((item) => ({
+      id: item.id,
+      name: `${item.name} · ${item.massCentreName} · ${item.subParishName}`,
+    }));
 
   const filteredMembers = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -135,6 +134,7 @@ export default function MembersPage() {
         member.fullName,
         member.phoneNumber,
         member.subParishName,
+        member.massCentreName,
         member.smallChristianCommunityName,
       ]
         .join(" ")
@@ -144,15 +144,6 @@ export default function MembersPage() {
   }, [members, search]);
 
   const isSaving = createMember.isPending || updateMember.isPending;
-
-  const handleSubParishChange = (value: string) => {
-    setForm((current) => ({
-      ...current,
-      subParishId: value,
-      smallChristianCommunityId: "",
-    }));
-    setError("");
-  };
 
   const resetForm = () => {
     setForm(emptyForm);
@@ -164,8 +155,8 @@ export default function MembersPage() {
     event.preventDefault();
     setError("");
 
-    if (!form.subParishId || !form.smallChristianCommunityId) {
-      setError("Please search for and select both the Sub-Parish and SCC.");
+    if (!form.smallChristianCommunityId) {
+      setError("Please search for and select a Small Christian Community.");
       return;
     }
 
@@ -173,7 +164,6 @@ export default function MembersPage() {
       nationalId: form.nationalId.trim().toUpperCase(),
       fullName: form.fullName.trim(),
       phoneNumber: form.phoneNumber.trim(),
-      subParishId: form.subParishId,
       smallChristianCommunityId: form.smallChristianCommunityId,
     };
 
@@ -199,7 +189,6 @@ export default function MembersPage() {
       nationalId: member.nationalId,
       fullName: member.fullName,
       phoneNumber: member.phoneNumber,
-      subParishId: member.subParishId,
       smallChristianCommunityId: member.smallChristianCommunityId,
     });
     setError("");
@@ -287,49 +276,35 @@ export default function MembersPage() {
               </p>
 
               <label className="mb-1.5 block text-sm font-medium">
-                Sub-Parish *
-              </label>
-              <div className="mb-4">
-                <SearchableDropdown
-                  options={subParishes}
-                  value={form.subParishId}
-                  onChange={handleSubParishChange}
-                  placeholder={
-                    subParishesQuery.isLoading
-                      ? "Loading Sub-Parishes..."
-                      : "Search or select Sub-Parish"
-                  }
-                  disabled={subParishesQuery.isLoading}
-                />
-              </div>
-
-              <label className="mb-1.5 block text-sm font-medium">
                 Small Christian Community (SCC/SCM) *
               </label>
+
               <SearchableDropdown
                 options={communities}
                 value={form.smallChristianCommunityId}
-                onChange={(value) =>
+                onChange={(value) => {
                   setForm((current) => ({
                     ...current,
                     smallChristianCommunityId: value,
-                  }))
-                }
+                  }));
+                  setError("");
+                }}
                 placeholder={
-                  !form.subParishId
-                    ? "Select Sub-Parish first"
-                    : communitiesQuery.isLoading
-                      ? "Loading SCCs..."
-                      : communities.length === 0
-                        ? "No SCCs available"
-                        : "Search or select SCC / SCM"
+                  communitiesQuery.isLoading
+                    ? "Loading SCCs..."
+                    : communities.length === 0
+                      ? "No SCCs available"
+                      : "Search SCC, Mass Centre or Sub-Parish"
                 }
                 disabled={
-                  !form.subParishId ||
-                  communitiesQuery.isLoading ||
-                  communities.length === 0
+                  communitiesQuery.isLoading || communities.length === 0
                 }
               />
+
+              <p className="mt-2 text-xs text-slate-500">
+                Select the member's SCC. Mass Centre and Sub-Parish are
+                automatically determined from the selected community.
+              </p>
             </div>
 
             {error && (
@@ -338,21 +313,15 @@ export default function MembersPage() {
               </div>
             )}
 
-            {subParishesQuery.isError && (
+            {communitiesQuery.isError && (
               <p className="text-sm text-red-600">
-                Unable to load Sub-Parishes. Please refresh the page.
-              </p>
-            )}
-
-            {communitiesQuery.isError && form.subParishId && (
-              <p className="text-sm text-red-600">
-                Unable to load SCCs for this Sub-Parish.
+                Unable to load SCCs. Please refresh the page.
               </p>
             )}
 
             <button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving || communitiesQuery.isLoading}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-800 p-3 text-sm font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus size={17} />
@@ -380,7 +349,8 @@ export default function MembersPage() {
             <div>
               <h2 className="font-bold text-slate-800">Member Register</h2>
               <p className="mt-1 text-sm text-slate-500">
-                Search by National ID, name, phone or community.
+                Search by National ID, name, phone, SCC, Mass Centre or
+                Sub-Parish.
               </p>
             </div>
 
@@ -426,7 +396,8 @@ export default function MembersPage() {
                         {member.phoneNumber}
                       </p>
                       <p className="mt-1 text-xs text-emerald-700">
-                        {member.subParishName} Â· {member.smallChristianCommunityName}
+                        {member.smallChristianCommunityName} ·{" "}
+                        {member.massCentreName} · {member.subParishName}
                       </p>
                     </div>
                   </div>

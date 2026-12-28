@@ -1,4 +1,4 @@
-const queryKeys = {
+﻿const queryKeys = {
   members: {
     all: ["members"] as const,
     detail: (id: string) => ["members", id] as const,
@@ -6,9 +6,10 @@ const queryKeys = {
 
   organization: {
     subParishes: ["sub-parishes"] as const,
+    massCentres: ["mass-centres"] as const,
     sccs: ["sccs"] as const,
-    communities: (subParishId?: string) =>
-      ["communities", subParishId] as const,
+    communities: (massCentreId?: string) =>
+      ["communities", massCentreId] as const,
   },
 
   finance: {

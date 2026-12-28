@@ -12,6 +12,7 @@ import {
 
 import MemberService from "@/services/MemberService";
 import SubParishService from "@/services/SubParishService";
+import MassCentreService from "@/services/MassCentreService";
 import SmallChristianCommunityService from "@/services/SmallChristianCommunityService";
 import MemberFinancialRecordService from "@/services/MemberFinancialRecordService";
 import queryKeys from "@/hooks/queryKeys";
@@ -55,6 +56,11 @@ export default function Dashboard() {
     queryFn: () => SubParishService.getAll(),
   });
 
+  const massCentresQuery = useQuery({
+    queryKey: queryKeys.organization.massCentres,
+    queryFn: () => MassCentreService.getAll(),
+  });
+
   const communitiesQuery = useQuery({
     queryKey: queryKeys.organization.sccs,
     queryFn: () => SmallChristianCommunityService.getAll(),
@@ -67,11 +73,13 @@ export default function Dashboard() {
 
   const members = membersQuery.data ?? [];
   const subParishes = subParishesQuery.data ?? [];
+  const massCentres = massCentresQuery.data ?? [];
   const communities = communitiesQuery.data ?? [];
   const contributions = contributionsQuery.data ?? [];
 
   const activeMembers = members;
   const activeSubParishes = subParishes.filter((item) => item.active);
+  const activeMassCentres = massCentres.filter((item) => item.active);
   const activeCommunities = communities.filter((item) => item.active);
 
   const totalContributions = contributions.reduce(
@@ -112,12 +120,14 @@ export default function Dashboard() {
   const isLoading =
     membersQuery.isLoading ||
     subParishesQuery.isLoading ||
+    massCentresQuery.isLoading ||
     communitiesQuery.isLoading ||
     contributionsQuery.isLoading;
 
   const hasError =
     membersQuery.isError ||
     subParishesQuery.isError ||
+    massCentresQuery.isError ||
     communitiesQuery.isError ||
     contributionsQuery.isError;
 
@@ -125,7 +135,7 @@ export default function Dashboard() {
     {
       title: "Registered Members",
       value: activeMembers.length.toLocaleString("en-KE"),
-      note: "Active registered members",
+      note: "Registered parish members",
       icon: Users,
     },
     {
@@ -133,6 +143,12 @@ export default function Dashboard() {
       value: activeSubParishes.length.toLocaleString("en-KE"),
       note: "Active sub-parishes",
       icon: Church,
+    },
+    {
+      title: "Mass Centres",
+      value: activeMassCentres.length.toLocaleString("en-KE"),
+      note: "Active Mass Centres",
+      icon: MapPin,
     },
     {
       title: "Small Christian Communities",
@@ -289,7 +305,7 @@ export default function Dashboard() {
                 Membership Distribution
               </h2>
               <p className="text-xs text-slate-500">
-                Active members by sub-parish
+                Registered members by Sub-Parish
               </p>
             </div>
           </div>
@@ -304,7 +320,7 @@ export default function Dashboard() {
             </p>
           ) : membershipBySubParish.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500">
-              No sub-parish membership data available.
+              No Sub-Parish membership data available.
             </p>
           ) : (
             <div className="space-y-5">
@@ -342,8 +358,8 @@ export default function Dashboard() {
           <div>
             <h2 className="font-semibold">Live Parish Overview</h2>
             <p className="mt-1 text-sm text-emerald-100/70">
-              Dashboard figures are calculated from the parish membership,
-              organization and financial records APIs. Contributions represent
+              Dashboard figures are calculated from parish membership,
+              organization and financial records. Contributions represent
               recorded transactions, not expenses or account balances.
             </p>
           </div>
@@ -352,5 +368,3 @@ export default function Dashboard() {
     </div>
   );
 }
-
-

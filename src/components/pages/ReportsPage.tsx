@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -6,12 +7,15 @@ import {
   TrendingUp,
   Wallet,
   RefreshCw,
+  Filter,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 import useMembers from "@/hooks/members/useMembers";
 import MemberFinancialRecordService from "@/services/MemberFinancialRecordService";
 import SubParishService from "@/services/SubParishService";
+import MassCentreService from "@/services/MassCentreService";
+import SmallChristianCommunityService from "@/services/SmallChristianCommunityService";
 import queryKeys from "@/hooks/queryKeys";
 
 import type { ContributionType } from "@/entities/MemberFinancialRecordRequest";
@@ -29,10 +33,23 @@ const contributionLabels: Record<ContributionType, string> = {
   SELF_RELIANCE: "Self Reliance",
 };
 
+type PdfGroupRow = {
+  content: string;
+  colSpan: number;
+  styles: {
+    fontStyle: "bold";
+    fillColor: [number, number, number];
+    textColor: [number, number, number];
+  };
+};
+
 export default function ReportsPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+
   const [selectedSubParishId, setSelectedSubParishId] = useState("");
+  const [selectedMassCentreId, setSelectedMassCentreId] = useState("");
+  const [selectedSccId, setSelectedSccId] = useState("");
 
   const {
     data: records = [],
@@ -61,28 +78,108 @@ export default function ReportsPage() {
     queryFn: () => SubParishService.getAll(),
   });
 
+  const {
+    data: massCentres = [],
+    isLoading: loadingMassCentres,
+    isError: massCentresError,
+    refetch: refetchMassCentres,
+  } = useQuery({
+    queryKey: queryKeys.organization.massCentres,
+    queryFn: () => MassCentreService.getAll(),
+  });
+
+  const {
+    data: communities = [],
+    isLoading: loadingCommunities,
+    isError: communitiesError,
+    refetch: refetchCommunities,
+  } = useQuery({
+    queryKey: queryKeys.organization.sccs,
+    queryFn: () => SmallChristianCommunityService.getAll(),
+  });
+
   const memberMap = useMemo(
     () => new Map(members.map((member) => [member.id, member])),
     [members]
   );
 
-  const selectedSubParish = subParishes.find(
-    (subParish) => subParish.id === selectedSubParishId
+  // Cascading dropdown options.
+  const availableMassCentres = useMemo(
+    () =>
+      massCentres.filter(
+        (centre) =>
+          centre.active &&
+          (!selectedSubParishId ||
+            centre.subParishId === selectedSubParishId)
+      ),
+    [massCentres, selectedSubParishId]
   );
 
+  const availableCommunities = useMemo(
+    () =>
+      communities.filter(
+        (community) =>
+          community.active &&
+          (!selectedMassCentreId ||
+            community.massCentreId === selectedMassCentreId)
+      ),
+    [communities, selectedMassCentreId]
+  );
+
+  const selectedSubParish = subParishes.find(
+    (item) => item.id === selectedSubParishId
+  );
+
+  const selectedMassCentre = massCentres.find(
+    (item) => item.id === selectedMassCentreId
+  );
+
+  const selectedCommunity = communities.find(
+    (item) => item.id === selectedSccId
+  );
+
+  const reportScope = [
+    selectedSubParish?.name,
+    selectedMassCentre?.name,
+    selectedCommunity?.name,
+  ]
+    .filter(Boolean)
+    .join(" / ") || "Entire Parish";
+
+  // Filter the transactions using the selected dates and hierarchy.
   const filteredRecords = useMemo(() => {
     return records.filter((record) => {
       if (startDate && record.paymentDate < startDate) return false;
       if (endDate && record.paymentDate > endDate) return false;
 
+      const member = memberMap.get(record.memberId);
+
       if (selectedSubParishId) {
-        const member = memberMap.get(record.memberId);
         if (member?.subParishId !== selectedSubParishId) return false;
+      }
+
+      if (selectedMassCentreId) {
+        if (member?.massCentreId !== selectedMassCentreId) return false;
+      }
+
+      if (selectedSccId) {
+        if (member?.smallChristianCommunityId !== selectedSccId) {
+          return false;
+        }
       }
 
       return true;
     });
-  }, [records, startDate, endDate, selectedSubParishId, memberMap]);
+  }, [
+    records,
+    startDate,
+    endDate,
+    selectedSubParishId,
+    selectedMassCentreId,
+    selectedSccId,
+    memberMap,
+  ]);
+
   const totalTenPercent = filteredRecords
     .filter((record) => record.contributionType === "TEN_PERCENT")
     .reduce((sum, record) => sum + Number(record.amount), 0);
@@ -93,6 +190,7 @@ export default function ReportsPage() {
 
   const grandTotal = totalTenPercent + totalSelfReliance;
 
+  // Financial summary grouped by Sub-Parish.
   const subParishTotals = useMemo(() => {
     const totals: Record<
       string,
@@ -105,10 +203,10 @@ export default function ReportsPage() {
 
     filteredRecords.forEach((record) => {
       const member = memberMap.get(record.memberId);
-      const subParishName = member?.subParishName || "Unknown Sub-Parish";
+      const name = member?.subParishName || "Unknown Sub-Parish";
 
-      if (!totals[subParishName]) {
-        totals[subParishName] = {
+      if (!totals[name]) {
+        totals[name] = {
           tenPercent: 0,
           selfReliance: 0,
           total: 0,
@@ -118,12 +216,12 @@ export default function ReportsPage() {
       const amount = Number(record.amount);
 
       if (record.contributionType === "TEN_PERCENT") {
-        totals[subParishName].tenPercent += amount;
+        totals[name].tenPercent += amount;
       } else if (record.contributionType === "SELF_RELIANCE") {
-        totals[subParishName].selfReliance += amount;
+        totals[name].selfReliance += amount;
       }
 
-      totals[subParishName].total += amount;
+      totals[name].total += amount;
     });
 
     return Object.entries(totals).sort((a, b) =>
@@ -131,11 +229,25 @@ export default function ReportsPage() {
     );
   }, [filteredRecords, memberMap]);
 
-  const sortedRecords = [...filteredRecords].sort((a, b) =>
-    b.paymentDate.localeCompare(a.paymentDate)
+  const sortedRecords = useMemo(
+    () =>
+      [...filteredRecords].sort((a, b) =>
+        b.paymentDate.localeCompare(a.paymentDate)
+      ),
+    [filteredRecords]
   );
 
+  const clearFilters = () => {
+    setStartDate("");
+    setEndDate("");
+    setSelectedSubParishId("");
+    setSelectedMassCentreId("");
+    setSelectedSccId("");
+  };
+
   const handleDownloadPdf = () => {
+    if (filteredRecords.length === 0) return;
+
     const doc = new jsPDF({
       orientation: "landscape",
       unit: "mm",
@@ -145,43 +257,60 @@ export default function ReportsPage() {
     const pageWidth = doc.internal.pageSize.getWidth();
 
     doc.setProperties({
-      title: `St Theresa Catholic Parish - ${selectedSubParish?.name || "Entire Parish"} Financial Contributions Report`,
-      subject: "Member contributions grouped by Sub-Parish",
+      title: `St Theresa Catholic Parish - ${reportScope} Financial Contributions Report`,
+      subject: "Member contributions by Sub-Parish, Mass Centre and SCC",
       author: "St Theresa Catholic Parish",
     });
 
-    // Report heading
     doc.setFont("helvetica", "bold");
     doc.setFontSize(19);
-    doc.text("ST THERESA OF THE CHILD JESUS ROMAN CATHOLIC CHURCH", pageWidth / 2, 17, {
-      align: "center",
-    });
+
+    doc.text(
+      "ST THERESA OF THE CHILD JESUS ROMAN CATHOLIC CHURCH",
+      pageWidth / 2,
+      17,
+      { align: "center" }
+    );
 
     doc.setFontSize(14);
-    doc.text("GENERAL FINANCIAL CONTRIBUTIONS REPORT", pageWidth / 2, 25, {
-      align: "center",
-    });
+    doc.text(
+      "GENERAL FINANCIAL CONTRIBUTIONS REPORT",
+      pageWidth / 2,
+      25,
+      { align: "center" }
+    );
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
 
-    const period = startDate || endDate
-      ? `${startDate || "Beginning"} to ${endDate || "Present"}`
-      : "All recorded transactions";
+    const period =
+      startDate || endDate
+        ? `${startDate || "Beginning"} to ${endDate || "Present"}`
+        : "All recorded transactions";
 
-    doc.text(`Report Scope: ${selectedSubParish?.name || "Entire Parish"}`, 14, 31);
-    doc.text(`Reporting Period: ${period}`, 14, 38);
+    doc.text(`Report Scope: ${reportScope}`, 14, 32);
+    doc.text(`Reporting Period: ${period}`, 14, 39);
+    doc.text(
+      `Transactions: ${filteredRecords.length}`,
+      14,
+      46
+    );
+
     doc.text(
       `Generated: ${new Date().toLocaleDateString("en-KE")}`,
       pageWidth - 14,
-      34,
+      32,
       { align: "right" }
     );
 
-    // Financial summary
+    // Financial summary.
     autoTable(doc, {
-      startY: 43,
-      head: [["10% Contributions", "Self Reliance", "Grand Total"]],
+      startY: 51,
+      head: [[
+        "10% Contributions",
+        "Self Reliance",
+        "Grand Total",
+      ]],
       body: [[
         currency(totalTenPercent),
         currency(totalSelfReliance),
@@ -202,9 +331,9 @@ export default function ReportsPage() {
 
     const summaryEnd =
       (doc as jsPDF & { lastAutoTable?: { finalY: number } })
-        .lastAutoTable?.finalY ?? 60;
+        .lastAutoTable?.finalY ?? 68;
 
-    // Sub-Parish contribution summary
+    // Sub-Parish financial summary.
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
     doc.text("CONTRIBUTIONS BY SUB-PARISH", 14, summaryEnd + 10);
@@ -256,118 +385,151 @@ export default function ReportsPage() {
       (doc as jsPDF & { lastAutoTable?: { finalY: number } })
         .lastAutoTable?.finalY ?? summaryEnd + 30;
 
-    // Detailed contribution transactions
+    // Detailed transactions grouped by Sub-Parish -> Mass Centre -> SCC.
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
+
     doc.text(
       "DETAILED CONTRIBUTION TRANSACTIONS",
       14,
       subParishEnd + 10
     );
 
-    const detailedRows = (() => {
-      const grouped = new Map<string, Map<string, typeof sortedRecords>>();
+    const detailedRows: Array<Array<string | PdfGroupRow>> = [];
 
-      sortedRecords.forEach((record) => {
-        const member = memberMap.get(record.memberId);
-        const subParish = member?.subParishName || "Unknown Sub-Parish";
-        const scc = member?.smallChristianCommunityName || "Unknown SCC";
+    const grouped = new Map<
+      string,
+      Map<string, Map<string, typeof sortedRecords>>
+    >();
 
-        if (!grouped.has(subParish)) {
-          grouped.set(subParish, new Map());
-        }
+    sortedRecords.forEach((record) => {
+      const member = memberMap.get(record.memberId);
 
-        const sccGroups = grouped.get(subParish)!;
+      const subParish = member?.subParishName || "Unknown Sub-Parish";
+      const massCentre = member?.massCentreName || "Unknown Mass Centre";
+      const scc =
+        member?.smallChristianCommunityName || "Unknown SCC";
 
-        if (!sccGroups.has(scc)) {
-          sccGroups.set(scc, []);
-        }
+      if (!grouped.has(subParish)) {
+        grouped.set(subParish, new Map());
+      }
 
-        sccGroups.get(scc)!.push(record);
-      });
+      const massCentreGroups = grouped.get(subParish)!;
 
-      const rows: Array<Array<string | {
-  content: string;
-  colSpan: number;
-  styles: {
-    fontStyle: "bold";
-    fillColor: [number, number, number];
-    textColor?: [number, number, number];
-  };
-}>> = [];
+      if (!massCentreGroups.has(massCentre)) {
+        massCentreGroups.set(massCentre, new Map());
+      }
 
-      const subParishNames = [...grouped.keys()].sort((a, b) =>
-        a.localeCompare(b)
-      );
+      const sccGroups = massCentreGroups.get(massCentre)!;
 
-      subParishNames.forEach((subParishName) => {
-        const sccGroups = grouped.get(subParishName)!;
-        let subParishTotal = 0;
+      if (!sccGroups.has(scc)) {
+        sccGroups.set(scc, []);
+      }
 
-        rows.push([{
-          content: `SUB-PARISH: ${subParishName}`,
-          colSpan: 4,
-          styles: {
-            fontStyle: "bold",
-            fillColor: [22, 101, 52],
-            textColor: [255, 255, 255],
-          },
-        }]);
+      sccGroups.get(scc)!.push(record);
+    });
 
-        [...sccGroups.keys()].sort((a, b) => a.localeCompare(b))
-          .forEach((sccName) => {
-            const sccRecords = sccGroups.get(sccName)!;
-            const sccTotal = sccRecords.reduce(
-              (sum, record) => sum + Number(record.amount),
-              0
-            );
+    let parishTotal = 0;
 
-            subParishTotal += sccTotal;
+    const subParishNames = [...grouped.keys()].sort((a, b) =>
+      a.localeCompare(b)
+    );
 
-            rows.push([{
-              content: `SCC: ${sccName}`,
-              colSpan: 4,
-              styles: {
-                fontStyle: "bold",
-                fillColor: [226, 232, 240],
-                textColor: [15, 23, 42],
-              },
-            }]);
+    subParishNames.forEach((subParishName) => {
+      const massCentreGroups = grouped.get(subParishName)!;
+      let subParishTotal = 0;
 
-            sccRecords.forEach((record) => {
-              rows.push([
-                record.paymentDate,
-                record.memberName,
-                contributionLabels[record.contributionType],
-                currency(Number(record.amount)),
+      detailedRows.push([{
+        content: `SUB-PARISH: ${subParishName}`,
+        colSpan: 4,
+        styles: {
+          fontStyle: "bold",
+          fillColor: [22, 101, 52],
+          textColor: [255, 255, 255],
+        },
+      }]);
+
+      [...massCentreGroups.keys()]
+        .sort((a, b) => a.localeCompare(b))
+        .forEach((massCentreName) => {
+          const sccGroups = massCentreGroups.get(massCentreName)!;
+          let massCentreTotal = 0;
+
+          detailedRows.push([{
+            content: `MASS CENTRE: ${massCentreName}`,
+            colSpan: 4,
+            styles: {
+              fontStyle: "bold",
+              fillColor: [203, 213, 225],
+              textColor: [15, 23, 42],
+            },
+          }]);
+
+          [...sccGroups.keys()]
+            .sort((a, b) => a.localeCompare(b))
+            .forEach((sccName) => {
+              const sccRecords = sccGroups.get(sccName)!;
+
+              const sccTotal = sccRecords.reduce(
+                (sum, record) => sum + Number(record.amount),
+                0
+              );
+
+              massCentreTotal += sccTotal;
+
+              detailedRows.push([{
+                content: `SCC: ${sccName}`,
+                colSpan: 4,
+                styles: {
+                  fontStyle: "bold",
+                  fillColor: [226, 232, 240],
+                  textColor: [15, 23, 42],
+                },
+              }]);
+
+              sccRecords.forEach((record) => {
+                detailedRows.push([
+                  record.paymentDate,
+                  record.memberName,
+                  contributionLabels[record.contributionType],
+                  currency(Number(record.amount)),
+                ]);
+              });
+
+              detailedRows.push([
+                "",
+                "SCC TOTAL",
+                "",
+                currency(sccTotal),
               ]);
             });
 
-            rows.push([
-              "",
-              "SCC TOTAL",
-              "",
-              currency(sccTotal),
-            ]);
-          });
+          subParishTotal += massCentreTotal;
 
-        rows.push([
-          "",
-          "SUB-PARISH TOTAL",
-          "",
-          currency(subParishTotal),
-        ]);
-      });
+          detailedRows.push([
+            "",
+            "MASS CENTRE TOTAL",
+            "",
+            currency(massCentreTotal),
+          ]);
+        });
 
-      rows.push([
+      parishTotal += subParishTotal;
+
+      detailedRows.push([
         "",
-        selectedSubParish ? "SUB-PARISH GRAND TOTAL" : "PARISH GRAND TOTAL",
+        "SUB-PARISH TOTAL",
         "",
-        currency(grandTotal),
+        currency(subParishTotal),
       ]);
+    });
 
-      return rows;
-    })();
+    detailedRows.push([
+      "",
+      "PARISH GRAND TOTAL",
+      "",
+      currency(parishTotal),
+    ]);
 
     autoTable(doc, {
       startY: subParishEnd + 14,
@@ -401,7 +563,7 @@ export default function ReportsPage() {
       showHead: "everyPage",
     });
 
-    // Page numbers
+    // Page numbers.
     const pageCount = doc.getNumberOfPages();
 
     for (let page = 1; page <= pageCount; page++) {
@@ -418,57 +580,80 @@ export default function ReportsPage() {
       );
     }
 
-    const scopeSlug = (selectedSubParish?.name || "Entire-Parish")
+    const scopeSlug = reportScope
       .replace(/[^a-zA-Z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-    const filename = `St-Theresa-${scopeSlug}-Contributions-Report-${new Date().toISOString().slice(0, 10)}.pdf`;
+
+    const filename =
+      `St-Theresa-${scopeSlug}-Contributions-Report-${new Date()
+        .toISOString()
+        .slice(0, 10)}.pdf`;
+
     doc.save(filename);
   };
 
-  const clearFilters = () => {
-    setStartDate("");
-    setEndDate("");
-    setSelectedSubParishId("");
+  const refreshAll = () => {
+    refetchRecords();
+    refetchMembers();
+    refetchSubParishes();
+    refetchMassCentres();
+    refetchCommunities();
   };
 
-  const loading = loadingRecords || loadingMembers || loadingSubParishes;
-  const hasError = recordsError || membersError || subParishesError;
+  const loading =
+    loadingRecords ||
+    loadingMembers ||
+    loadingSubParishes ||
+    loadingMassCentres ||
+    loadingCommunities;
+
+  const hasError =
+    recordsError ||
+    membersError ||
+    subParishesError ||
+    massCentresError ||
+    communitiesError;
 
   return (
     <div className="space-y-7">
+      {/* Page heading */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             General Financial Report
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Parish member contribution report grouped by Sub-Parish.
+            Parish contributions grouped by Sub-Parish, Mass Centre and SCC.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleDownloadPdf}
-          disabled={loading || hasError}
-          className="flex items-center gap-2 rounded-lg bg-emerald-800 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 print:hidden"
+          disabled={loading || hasError || filteredRecords.length === 0}
+          className="flex items-center gap-2 rounded-lg bg-emerald-800 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50 print:hidden"
         >
           <Printer size={17} />
           Download PDF
         </button>
       </div>
 
-      {/* Reporting period */}
+      {/* Filters */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 print:hidden">
-        <div className="mb-4">
-          <h2 className="font-semibold text-slate-800">
-            Reporting Period
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Filter contributions using their payment dates.
-          </p>
+        <div className="mb-5 flex items-center gap-2">
+          <Filter size={19} className="text-emerald-700" />
+          <div>
+            <h2 className="font-semibold text-slate-800">
+              Report Filters
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Select a reporting period and organizational level.
+              Leave a filter blank to include all its records.
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-end gap-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label
               htmlFor="reportStartDate"
@@ -482,7 +667,7 @@ export default function ReportsPage() {
               value={startDate}
               max={endDate || undefined}
               onChange={(event) => setStartDate(event.target.value)}
-              className="rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
+              className="w-full rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
             />
           </div>
 
@@ -499,7 +684,7 @@ export default function ReportsPage() {
               value={endDate}
               min={startDate || undefined}
               onChange={(event) => setEndDate(event.target.value)}
-              className="rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
+              className="w-full rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
             />
           </div>
 
@@ -513,18 +698,83 @@ export default function ReportsPage() {
             <select
               id="reportSubParish"
               value={selectedSubParishId}
-              onChange={(event) => setSelectedSubParishId(event.target.value)}
-              className="rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
+              onChange={(event) => {
+                setSelectedSubParishId(event.target.value);
+                setSelectedMassCentreId("");
+                setSelectedSccId("");
+              }}
+              className="w-full rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600"
             >
-              <option value="">All Parish</option>
-              {subParishes.map((subParish) => (
-                <option key={subParish.id} value={subParish.id}>
-                  {subParish.name}
+              <option value="">All Sub-Parishes</option>
+              {subParishes
+                .filter((item) => item.active)
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="reportMassCentre"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
+              Mass Centre
+            </label>
+            <select
+              id="reportMassCentre"
+              value={selectedMassCentreId}
+              disabled={!selectedSubParishId}
+              onChange={(event) => {
+                setSelectedMassCentreId(event.target.value);
+                setSelectedSccId("");
+              }}
+              className="w-full rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+            >
+              <option value="">
+                {selectedSubParishId
+                  ? "All Mass Centres"
+                  : "Select Sub-Parish first"}
+              </option>
+              {availableMassCentres.map((centre) => (
+                <option key={centre.id} value={centre.id}>
+                  {centre.name}
                 </option>
               ))}
             </select>
           </div>
 
+          <div>
+            <label
+              htmlFor="reportScc"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
+              Small Christian Community (SCC)
+            </label>
+            <select
+              id="reportScc"
+              value={selectedSccId}
+              disabled={!selectedMassCentreId}
+              onChange={(event) => setSelectedSccId(event.target.value)}
+              className="w-full rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-emerald-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+            >
+              <option value="">
+                {selectedMassCentreId
+                  ? "All SCCs"
+                  : "Select Mass Centre first"}
+              </option>
+              {availableCommunities.map((community) => (
+                <option key={community.id} value={community.id}>
+                  {community.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={clearFilters}
@@ -535,10 +785,7 @@ export default function ReportsPage() {
 
           <button
             type="button"
-            onClick={() => {
-              refetchRecords();
-              refetchMembers();
-            }}
+            onClick={refreshAll}
             className="flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw size={16} />
@@ -558,10 +805,7 @@ export default function ReportsPage() {
           </p>
           <button
             type="button"
-            onClick={() => {
-              refetchRecords();
-              refetchMembers();
-            }}
+            onClick={refreshAll}
             className="mt-4 text-sm font-semibold text-emerald-800 underline"
           >
             Try again
@@ -577,18 +821,27 @@ export default function ReportsPage() {
             <p className="mt-1 text-sm text-slate-500">
               General Member Contributions Report
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Generated: {new Date().toLocaleDateString("en-KE")}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Reporting period:{" "}
-              {startDate || endDate
-                ? `${startDate || "Beginning"} to ${endDate || "Present"}`
-                : "All recorded transactions"}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Transactions: {filteredRecords.length}
-            </p>
+
+            <div className="mt-3 space-y-1 text-xs text-slate-500">
+              <p>
+                <span className="font-semibold">Report scope:</span>{" "}
+                {reportScope}
+              </p>
+              <p>
+                <span className="font-semibold">Reporting period:</span>{" "}
+                {startDate || endDate
+                  ? `${startDate || "Beginning"} to ${endDate || "Present"}`
+                  : "All recorded transactions"}
+              </p>
+              <p>
+                <span className="font-semibold">Transactions:</span>{" "}
+                {filteredRecords.length}
+              </p>
+              <p>
+                <span className="font-semibold">Generated:</span>{" "}
+                {new Date().toLocaleDateString("en-KE")}
+              </p>
+            </div>
           </div>
 
           {/* Summary cards */}
@@ -637,7 +890,7 @@ export default function ReportsPage() {
 
             {subParishTotals.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-500">
-                No contributions available for the selected reporting period.
+                No contributions available for the selected filters.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -694,25 +947,26 @@ export default function ReportsPage() {
                 Contribution Transaction Details
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                Individual member payments included in this report.
+                Individual member payments included in this filtered report.
               </p>
             </div>
 
             {sortedRecords.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-500">
-                No transactions available for this report.
+                No transactions available for the selected filters.
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[950px] text-left text-sm">
+                <table className="w-full min-w-[1200px] text-left text-sm">
                   <thead>
                     <tr className="border-b bg-slate-50 text-xs uppercase text-slate-500">
                       <th className="p-3">Date</th>
                       <th className="p-3">Member</th>
                       <th className="p-3">National ID</th>
                       <th className="p-3">Sub-Parish</th>
+                      <th className="p-3">Mass Centre</th>
+                      <th className="p-3">SCC</th>
                       <th className="p-3">Contribution</th>
-                      {/* <th className="p-3">Reference</th> */}
                       <th className="p-3 text-right">Amount</th>
                     </tr>
                   </thead>
@@ -734,12 +988,15 @@ export default function ReportsPage() {
                           <td className="p-3 text-slate-600">
                             {member?.subParishName || "Unknown"}
                           </td>
+                          <td className="p-3 text-slate-600">
+                            {member?.massCentreName || "Unknown"}
+                          </td>
+                          <td className="p-3 text-slate-600">
+                            {member?.smallChristianCommunityName || "Unknown"}
+                          </td>
                           <td className="p-3 text-slate-700">
                             {contributionLabels[record.contributionType]}
                           </td>
-                          {/* <td className="p-3 text-slate-600">
-                            {record.reference || "-"}
-                          </td> */}
                           <td className="p-3 text-right font-semibold text-slate-800">
                             {currency(Number(record.amount))}
                           </td>
@@ -749,7 +1006,7 @@ export default function ReportsPage() {
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-slate-300 bg-slate-50 font-bold">
-                      <td colSpan={6} className="p-3 text-right">
+                      <td colSpan={7} className="p-3 text-right">
                         Total Contributions
                       </td>
                       <td className="p-3 text-right">

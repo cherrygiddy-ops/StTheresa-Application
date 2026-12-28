@@ -1,4 +1,4 @@
-export interface SmallChristianCommunityRequest {
+﻿export interface SmallChristianCommunityRequest {
   name: string;
-  subParishId: string;
+  massCentreId: string;
 }
