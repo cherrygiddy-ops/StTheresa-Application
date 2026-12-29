@@ -1,3 +1,4 @@
+
 import { useMemo, useState, type FormEvent } from "react";
 import { Pencil, Plus, Search, Users } from "lucide-react";
 
@@ -7,6 +8,8 @@ import type { MemberResponse } from "@/entities/MemberResponse";
 import useMembers from "@/hooks/members/useMembers";
 import useCreateMember from "@/hooks/members/useCreateMember";
 import useUpdateMember from "@/hooks/members/useUpdateMember";
+import useSubParishes from "@/hooks/organization/useSubParishes";
+import useMassCentres from "@/hooks/organization/useMassCentres";
 import useCommunities from "@/hooks/organization/useCommunities";
 
 type SearchOption = {
@@ -99,6 +102,8 @@ const emptyForm = {
   nationalId: "",
   fullName: "",
   phoneNumber: "",
+  subParishId: "",
+  massCentreId: "",
   smallChristianCommunityId: "",
 };
 
@@ -109,6 +114,8 @@ export default function MembersPage() {
   const [error, setError] = useState("");
 
   const membersQuery = useMembers();
+  const subParishesQuery = useSubParishes();
+  const massCentresQuery = useMassCentres();
   const communitiesQuery = useCommunities();
 
   const createMember = useCreateMember();
@@ -116,11 +123,31 @@ export default function MembersPage() {
 
   const members = membersQuery.data ?? [];
 
-  const communities = (communitiesQuery.data ?? [])
+  const subParishes: SearchOption[] = (subParishesQuery.data ?? [])
     .filter((item) => item.active)
     .map((item) => ({
       id: item.id,
-      name: `${item.name} · ${item.massCentreName} · ${item.subParishName}`,
+      name: item.name,
+    }));
+
+  const massCentres: SearchOption[] = (massCentresQuery.data ?? [])
+    .filter(
+      (item) =>
+        item.active && item.subParishId === form.subParishId
+    )
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+    }));
+
+  const communities: SearchOption[] = (communitiesQuery.data ?? [])
+    .filter(
+      (item) =>
+        item.active && item.massCentreId === form.massCentreId
+    )
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
     }));
 
   const filteredMembers = useMemo(() => {
@@ -145,6 +172,11 @@ export default function MembersPage() {
 
   const isSaving = createMember.isPending || updateMember.isPending;
 
+  const isLoadingLocations =
+    subParishesQuery.isLoading ||
+    massCentresQuery.isLoading ||
+    communitiesQuery.isLoading;
+
   const resetForm = () => {
     setForm(emptyForm);
     setEditingId(null);
@@ -155,8 +187,18 @@ export default function MembersPage() {
     event.preventDefault();
     setError("");
 
+    if (!form.subParishId) {
+      setError("Please select a Sub-Parish.");
+      return;
+    }
+
+    if (!form.massCentreId) {
+      setError("Please select a Mass Centre.");
+      return;
+    }
+
     if (!form.smallChristianCommunityId) {
-      setError("Please search for and select a Small Christian Community.");
+      setError("Please select a Small Christian Community.");
       return;
     }
 
@@ -179,18 +221,22 @@ export default function MembersPage() {
 
       resetForm();
     } catch {
-      // Mutation hooks display the API error through Sonner.
+      // Mutation hooks display API errors through Sonner.
     }
   };
 
   const startEditing = (member: MemberResponse) => {
     setEditingId(member.id);
+
     setForm({
       nationalId: member.nationalId,
       fullName: member.fullName,
       phoneNumber: member.phoneNumber,
+      subParishId: member.subParishId,
+      massCentreId: member.massCentreId,
       smallChristianCommunityId: member.smallChristianCommunityId,
     });
+
     setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -199,7 +245,9 @@ export default function MembersPage() {
     <div className="space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Parish Members</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Parish Members
+          </h1>
           <p className="mt-1 text-sm text-slate-500">
             Register and manage members using their National ID.
           </p>
@@ -270,40 +318,108 @@ export default function MembersPage() {
               />
             </div>
 
-            <div className="border-t pt-4">
-              <p className="mb-3 text-xs font-bold uppercase tracking-wider text-emerald-800">
+            <div className="border-t pt-4 space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
                 Parish Location
               </p>
 
-              <label className="mb-1.5 block text-sm font-medium">
-                Small Christian Community (SCC/SCM) *
-              </label>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">
+                  Sub-Parish *
+                </label>
 
-              <SearchableDropdown
-                options={communities}
-                value={form.smallChristianCommunityId}
-                onChange={(value) => {
-                  setForm((current) => ({
-                    ...current,
-                    smallChristianCommunityId: value,
-                  }));
-                  setError("");
-                }}
-                placeholder={
-                  communitiesQuery.isLoading
-                    ? "Loading SCCs..."
-                    : communities.length === 0
-                      ? "No SCCs available"
-                      : "Search SCC, Mass Centre or Sub-Parish"
-                }
-                disabled={
-                  communitiesQuery.isLoading || communities.length === 0
-                }
-              />
+                <SearchableDropdown
+                  options={subParishes}
+                  value={form.subParishId}
+                  onChange={(value) => {
+                    setForm((current) => ({
+                      ...current,
+                      subParishId: value,
+                      massCentreId: "",
+                      smallChristianCommunityId: "",
+                    }));
+                    setError("");
+                  }}
+                  placeholder={
+                    subParishesQuery.isLoading
+                      ? "Loading Sub-Parishes..."
+                      : "Search Sub-Parish..."
+                  }
+                  disabled={
+                    subParishesQuery.isLoading ||
+                    subParishes.length === 0
+                  }
+                />
+              </div>
 
-              <p className="mt-2 text-xs text-slate-500">
-                Select the member's SCC. Mass Centre and Sub-Parish are
-                automatically determined from the selected community.
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">
+                  Mass Centre *
+                </label>
+
+                <SearchableDropdown
+                  options={massCentres}
+                  value={form.massCentreId}
+                  onChange={(value) => {
+                    setForm((current) => ({
+                      ...current,
+                      massCentreId: value,
+                      smallChristianCommunityId: "",
+                    }));
+                    setError("");
+                  }}
+                  placeholder={
+                    !form.subParishId
+                      ? "Select Sub-Parish first"
+                      : massCentresQuery.isLoading
+                        ? "Loading Mass Centres..."
+                        : massCentres.length === 0
+                          ? "No Mass Centres available"
+                          : "Search Mass Centre..."
+                  }
+                  disabled={
+                    !form.subParishId ||
+                    massCentresQuery.isLoading ||
+                    massCentres.length === 0
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">
+                  Small Christian Community (SCC/SCM) *
+                </label>
+
+                <SearchableDropdown
+                  options={communities}
+                  value={form.smallChristianCommunityId}
+                  onChange={(value) => {
+                    setForm((current) => ({
+                      ...current,
+                      smallChristianCommunityId: value,
+                    }));
+                    setError("");
+                  }}
+                  placeholder={
+                    !form.massCentreId
+                      ? "Select Mass Centre first"
+                      : communitiesQuery.isLoading
+                        ? "Loading SCCs..."
+                        : communities.length === 0
+                          ? "No SCCs available"
+                          : "Search SCC..."
+                  }
+                  disabled={
+                    !form.massCentreId ||
+                    communitiesQuery.isLoading ||
+                    communities.length === 0
+                  }
+                />
+              </div>
+
+              <p className="text-xs text-slate-500">
+                Select the location in order: Sub-Parish, Mass Centre,
+                then SCC. The member will be assigned to the selected SCC.
               </p>
             </div>
 
@@ -313,15 +429,17 @@ export default function MembersPage() {
               </div>
             )}
 
-            {communitiesQuery.isError && (
+            {(subParishesQuery.isError ||
+              massCentresQuery.isError ||
+              communitiesQuery.isError) && (
               <p className="text-sm text-red-600">
-                Unable to load SCCs. Please refresh the page.
+                Unable to load parish locations. Please refresh the page.
               </p>
             )}
 
             <button
               type="submit"
-              disabled={isSaving || communitiesQuery.isLoading}
+              disabled={isSaving || isLoadingLocations}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-800 p-3 text-sm font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus size={17} />
@@ -347,7 +465,9 @@ export default function MembersPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-bold text-slate-800">Member Register</h2>
+              <h2 className="font-bold text-slate-800">
+                Member Register
+              </h2>
               <p className="mt-1 text-sm text-slate-500">
                 Search by National ID, name, phone, SCC, Mass Centre or
                 Sub-Parish.
