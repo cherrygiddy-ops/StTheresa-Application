@@ -33,6 +33,14 @@ const contributionLabels: Record<ContributionType, string> = {
   SELF_RELIANCE: "Self Reliance",
 };
 
+const formatDate = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
 type PdfGroupRow = {
   content: string;
   colSpan: number;
@@ -50,6 +58,42 @@ export default function ReportsPage() {
   const [selectedSubParishId, setSelectedSubParishId] = useState("");
   const [selectedMassCentreId, setSelectedMassCentreId] = useState("");
   const [selectedSccId, setSelectedSccId] = useState("");
+
+  const today = new Date();
+
+  const currentMonthStart = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    1
+  );
+
+  const defaultStartDate = formatDate(currentMonthStart);
+  const defaultEndDate = formatDate(today);
+
+  const isCustomPeriod = Boolean(startDate || endDate);
+
+  const effectiveStartDate = isCustomPeriod
+    ? startDate
+    : defaultStartDate;
+
+  const effectiveEndDate = isCustomPeriod
+    ? endDate
+    : defaultEndDate;
+
+  const reportMonth = today.toLocaleDateString("en-KE", {
+    month: "long",
+    year: "numeric",
+  }).toUpperCase();
+
+  const reportTitle = isCustomPeriod
+    ? "CUSTOM PERIOD FINANCIAL REPORT"
+    : `${reportMonth} FINANCIAL REPORT`;
+
+  const reportingPeriod = isCustomPeriod
+    ? `${startDate || "Earliest transaction"} to ${
+        endDate || "Latest transaction"
+      }`
+    : `${defaultStartDate} to ${defaultEndDate}`;
 
   const {
     data: records = [],
@@ -146,34 +190,52 @@ export default function ReportsPage() {
     .filter(Boolean)
     .join(" / ") || "Entire Parish";
 
-  // Filter the transactions using the selected dates and hierarchy.
+  // Filter transactions by the reporting period and hierarchy.
   const filteredRecords = useMemo(() => {
     return records.filter((record) => {
-      if (startDate && record.paymentDate < startDate) return false;
-      if (endDate && record.paymentDate > endDate) return false;
+      if (
+        effectiveStartDate &&
+        record.paymentDate < effectiveStartDate
+      ) {
+        return false;
+      }
+
+      if (
+        effectiveEndDate &&
+        record.paymentDate > effectiveEndDate
+      ) {
+        return false;
+      }
 
       const member = memberMap.get(record.memberId);
 
-      if (selectedSubParishId) {
-        if (member?.subParishId !== selectedSubParishId) return false;
+      if (
+        selectedSubParishId &&
+        member?.subParishId !== selectedSubParishId
+      ) {
+        return false;
       }
 
-      if (selectedMassCentreId) {
-        if (member?.massCentreId !== selectedMassCentreId) return false;
+      if (
+        selectedMassCentreId &&
+        member?.massCentreId !== selectedMassCentreId
+      ) {
+        return false;
       }
 
-      if (selectedSccId) {
-        if (member?.smallChristianCommunityId !== selectedSccId) {
-          return false;
-        }
+      if (
+        selectedSccId &&
+        member?.smallChristianCommunityId !== selectedSccId
+      ) {
+        return false;
       }
 
       return true;
     });
   }, [
     records,
-    startDate,
-    endDate,
+    effectiveStartDate,
+    effectiveEndDate,
     selectedSubParishId,
     selectedMassCentreId,
     selectedSccId,
@@ -257,7 +319,7 @@ export default function ReportsPage() {
     const pageWidth = doc.internal.pageSize.getWidth();
 
     doc.setProperties({
-      title: `St Theresa Catholic Parish - ${reportScope} Financial Contributions Report`,
+      title: `St Theresa Catholic Parish - ${reportTitle}`,
       subject: "Member contributions by Sub-Parish, Mass Centre and SCC",
       author: "St Theresa Catholic Parish",
     });
@@ -273,28 +335,16 @@ export default function ReportsPage() {
     );
 
     doc.setFontSize(14);
-    doc.text(
-      "GENERAL FINANCIAL CONTRIBUTIONS REPORT",
-      pageWidth / 2,
-      25,
-      { align: "center" }
-    );
+    doc.text(reportTitle, pageWidth / 2, 25, {
+      align: "center",
+    });
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
 
-    const period =
-      startDate || endDate
-        ? `${startDate || "Beginning"} to ${endDate || "Present"}`
-        : "All recorded transactions";
-
     doc.text(`Report Scope: ${reportScope}`, 14, 32);
-    doc.text(`Reporting Period: ${period}`, 14, 39);
-    doc.text(
-      `Transactions: ${filteredRecords.length}`,
-      14,
-      46
-    );
+    doc.text(`Reporting Period: ${reportingPeriod}`, 14, 39);
+    doc.text(`Transactions: ${filteredRecords.length}`, 14, 46);
 
     doc.text(
       `Generated: ${new Date().toLocaleDateString("en-KE")}`,
@@ -584,10 +634,14 @@ export default function ReportsPage() {
       .replace(/[^a-zA-Z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
 
+    const periodSlug = isCustomPeriod
+      ? "Custom-Period"
+      : reportMonth.replace(/\s+/g, "-");
+
     const filename =
-      `St-Theresa-${scopeSlug}-Contributions-Report-${new Date()
-        .toISOString()
-        .slice(0, 10)}.pdf`;
+      `St-Theresa-${scopeSlug}-${periodSlug}-Contributions-Report-${formatDate(
+        today
+      )}.pdf`;
 
     doc.save(filename);
   };
@@ -620,7 +674,7 @@ export default function ReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            General Financial Report
+            {reportTitle}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             Parish contributions grouped by Sub-Parish, Mass Centre and SCC.
@@ -774,6 +828,12 @@ export default function ReportsPage() {
           </div>
         </div>
 
+        <p className="mt-4 text-xs text-emerald-700">
+          Default report: {reportMonth}. Enter a From Date or To Date
+          to generate a historical or custom-period report. Clear Filters
+          restores the current-month report.
+        </p>
+
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -816,8 +876,11 @@ export default function ReportsPage() {
           {/* Report heading */}
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="font-bold text-slate-800">
-              St Theresa Catholic Parish
+              St Theresa of the Child Jesus Roman Catholic Church
             </h2>
+            <p className="mt-2 text-lg font-bold text-emerald-800">
+              {reportTitle}
+            </p>
             <p className="mt-1 text-sm text-slate-500">
               General Member Contributions Report
             </p>
@@ -829,9 +892,7 @@ export default function ReportsPage() {
               </p>
               <p>
                 <span className="font-semibold">Reporting period:</span>{" "}
-                {startDate || endDate
-                  ? `${startDate || "Beginning"} to ${endDate || "Present"}`
-                  : "All recorded transactions"}
+                {reportingPeriod}
               </p>
               <p>
                 <span className="font-semibold">Transactions:</span>{" "}
