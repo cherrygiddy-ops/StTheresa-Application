@@ -9,6 +9,7 @@ import OrganizationPage from "@/components/pages/OrganizationPage";
 import { PrivateRoutes } from "./PrivateRoutes";
 import ErrorPage from "./ErrorPage";
 import Layout from "@/pages/Layout";
+import SacramentsPage from "@/components/pages/SacramentsPage";
 
 const router = createBrowserRouter([
   {
@@ -24,7 +25,7 @@ const router = createBrowserRouter([
       { path: "dashboard", element: <Dashboard /> },
       { path: "organization", element: <OrganizationPage /> },
       { path: "members", element: <MembersPage /> },
-      { path: "sacraments", element: <PlaceholderPage /> },
+      { path: "sacraments", element: <SacramentsPage /> },
       { path: "finance", element: <FinancePage /> },
       { path: "pastoral", element: <PlaceholderPage /> },
       { path: "events", element: <PlaceholderPage /> },
